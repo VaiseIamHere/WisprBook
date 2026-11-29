@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WisprBook — Voice Udhaar Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-content">
+        <div class="logo">
+          <span class="logo-icon">📒</span>
+          <h1>WisprBook</h1>
+        </div>
+        <p class="tagline">Voice-first udhaar assistant for small businesses</p>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Voice Input Section -->
+      <section class="voice-section">
+        <div class="card voice-card">
+          <div class="card-header">
+            <h2>🎙️ Voice Entry</h2>
+            <span class="language-badge">HI / EN / MR</span>
+          </div>
+
+          <div class="voice-area">
+            <!-- Idle State -->
+            <div id="idle-state" class="voice-state active">
+              <p class="instruction">
+                Tap the mic and speak naturally.<br>
+                <span class="example">"Ramesh Sharma ke khate mein 450 rupaye likh do —<br>
+                2 kilo atta aur tel — aur Friday ka reminder laga do."</span>
+              </p>
+              <button id="record-btn" class="mic-btn" aria-label="Start recording">
+                <svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" y1="19" x2="12" y2="23"/>
+                  <line x1="8" y1="23" x2="16" y2="23"/>
+                </svg>
+              </button>
+              <p class="mic-hint">Tap to speak</p>
+            </div>
+
+            <!-- Recording State -->
+            <div id="recording-state" class="voice-state">
+              <div class="recording-indicator">
+                <div class="pulse-ring"></div>
+                <div class="pulse-ring delay"></div>
+                <div class="rec-dot"></div>
+              </div>
+              <p class="recording-text">Listening...</p>
+              <div class="waveform" id="waveform">
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+              </div>
+              <button id="stop-btn" class="stop-btn" aria-label="Stop recording">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6" y="6" width="12" height="12" rx="2"/>
+                </svg>
+              </button>
+              <p class="mic-hint">Tap to stop</p>
+            </div>
+
+            <!-- Processing State -->
+            <div id="processing-state" class="voice-state">
+              <div class="spinner"></div>
+              <p class="processing-text">Processing with AI...</p>
+              <p class="processing-sub">Transcribing & extracting details</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Result Section (hidden until result) -->
+      <section id="result-section" class="result-section hidden">
+        <!-- Confirmation Card -->
+        <div class="card confirmation-card">
+          <div class="card-header">
+            <h2>✅ Confirm Entry</h2>
+            <button id="speak-confirm-btn" class="icon-btn" title="Listen to confirmation">
+              🔊
+            </button>
+          </div>
+
+          <div class="confirmation-message" id="confirmation-message">
+            <!-- Filled by JS -->
+          </div>
+
+          <div class="confirmation-actions">
+            <button id="confirm-btn" class="btn btn-confirm">
+              <span>हाँ, Confirm करो</span>
+            </button>
+            <button id="reject-btn" class="btn btn-reject">
+              <span>नहीं, Cancel</span>
+            </button>
+            <button id="retry-btn" class="btn btn-retry">
+              <span>🎙️ Retry</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Extracted Data Card -->
+        <div class="card data-card">
+          <div class="card-header">
+            <h2>📋 Extracted Record</h2>
+            <span class="badge" id="language-detected">—</span>
+          </div>
+
+          <div class="record-fields" id="record-fields">
+            <!-- Filled by JS -->
+          </div>
+        </div>
+
+        <!-- Raw JSON Card (collapsible) -->
+        <details class="card json-card">
+          <summary class="card-header clickable">
+            <h2>{ } Raw JSON Schema</h2>
+            <span class="toggle-icon">▶</span>
+          </summary>
+          <pre class="json-output" id="json-output"></pre>
+        </details>
+      </section>
+
+      <!-- Ledger Section -->
+      <section class="ledger-section">
+        <div class="card ledger-card">
+          <div class="card-header">
+            <h2>📒 Today's Ledger</h2>
+            <span class="ledger-count" id="ledger-count">0 entries</span>
+          </div>
+          <div id="ledger-list" class="ledger-list">
+            <div class="empty-ledger">
+              <span class="empty-icon">📝</span>
+              <p>No entries yet. Start by speaking a transaction above!</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Error Toast -->
+    <div id="error-toast" class="toast hidden">
+      <span class="toast-icon">⚠️</span>
+      <span class="toast-text" id="error-text"></span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
