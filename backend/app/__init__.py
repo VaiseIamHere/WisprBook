@@ -23,7 +23,7 @@ def create_app(test_config=None):
 
     configured_origins = os.getenv(
         "CORS_ORIGINS",
-        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5000,http://127.0.0.1:5000",
+        "http://localhost:5000,http://127.0.0.1:5000",
     )
     origins = [o.strip() for o in configured_origins.split(",") if o.strip()]
     CORS(app, resources={r"/api/*": {"origins": origins}})

@@ -85,29 +85,16 @@
             <!-- Processing State -->
             <div id="processing-state" class="voice-state">
               <div class="spinner"></div>
-              <p class="processing-text">Processing with AI...</p>
-              <p class="processing-sub">Transcribing & extracting details</p>
+              <p class="processing-text">Working on Your Request</p>
+              <p class="processing-sub">Understanding your voice and details</p>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="accounts-section card">
-        <div class="card-header">
-          <div><h2>Accounts</h2><span class="tagline">Your customer folders</span></div>
-          <button id="add-account-btn" class="account-action">+ New</button>
-        </div>
-        <div class="account-browser">
-          <nav id="account-list" class="account-list" aria-label="Accounts"></nav>
-          <section class="account-detail">
-            <div class="account-detail-header"><h3 id="selected-account-name">Choose an account</h3><button id="delete-account-btn" class="account-action danger hidden">Delete</button></div>
-            <div id="account-entries" class="account-entries"><p class="empty-ledger">Select an account to view its entries.</p></div>
-          </section>
-        </div>
-      </section>
-
-      <!-- Result Section (hidden until result) -->
-      <section id="result-section" class="result-section hidden">
+      <div class="workspace-column">
+        <!-- Result Section (hidden until result) -->
+        <section id="result-section" class="result-section hidden">
         <!-- Confirmation Card -->
         <div class="card confirmation-card">
           <div class="card-header">
@@ -151,7 +138,30 @@
           </summary>
           <pre class="json-output" id="json-output"></pre>
         </details>
-      </section>
+        </section>
+
+        <section class="accounts-section card">
+          <div class="card-header">
+            <div><h2>Accounts</h2><span class="tagline">Your customer folders</span></div>
+            <div class="account-header-actions">
+              <button id="toggle-accounts-btn" class="account-action account-toggle" type="button" aria-expanded="true" aria-controls="account-content" aria-label="Collapse accounts section">
+                <span id="accounts-toggle-label">Hide</span>
+                <svg class="toggle-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" /></svg>
+              </button>
+              <button id="add-account-btn" class="account-action" type="button">+ New</button>
+            </div>
+          </div>
+          <div id="account-content" class="accounts-content">
+            <div class="account-browser">
+              <nav id="account-list" class="account-list" aria-label="Accounts"></nav>
+              <section class="account-detail">
+                <div class="account-detail-header"><h3 id="selected-account-name">Choose an account</h3><button id="delete-account-btn" class="account-action danger hidden">Delete</button></div>
+                <div id="account-entries" class="account-entries"><p class="empty-ledger">Select an account to view its entries.</p></div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <!-- Legacy ledger container retained for existing frontend compatibility -->
       <section class="ledger-section">

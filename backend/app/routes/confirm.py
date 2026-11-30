@@ -1,6 +1,6 @@
 """
 Confirm route: POST /api/confirm
-Mirrors the Node server.js /api/confirm endpoint.
+Transaction confirmation endpoint for clients using the compatibility API.
 """
 
 from datetime import datetime, timezone

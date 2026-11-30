@@ -23,39 +23,60 @@ def conversation():
         audio = request.files.get("audio")
         session_id = str(request.form.get("session_id") or uuid.uuid4())
         message = str(request.form.get("message") or "").strip()
+        audio_input = None
         if audio:
+            if not llm_chain.has_api_key():
+                return jsonify({
+                    "success": True,
+                    "action": "api_key_required",
+                    "reply": llm_chain.API_KEY_REQUIRED_WARNING,
+                    "warning": llm_chain.API_KEY_REQUIRED_WARNING,
+                    "session_id": session_id,
+                    "draft": memory_store.get_draft(session_id),
+                    "pending_action": memory_store.get_pending_action(session_id),
+                })
             raw = audio.read()
             if not raw:
                 return jsonify({"error": "Audio file is empty"}), 400
             mime_type = audio.mimetype or "audio/webm"
             if ";codecs=" in mime_type:
                 mime_type = mime_type.split(";", 1)[0]
-            try:
-                message = llm_chain.transcribe_audio(base64.b64encode(raw).decode("ascii"), mime_type)
-            except Exception as exc:
-                return jsonify({"error": str(exc)}), 502
+            audio_input = {
+                "audio_base64": base64.b64encode(raw).decode("ascii"),
+                "mime_type": mime_type,
+            }
     else:
         body = request.get_json(silent=True) or {}
         message = str(body.get("message") or body.get("text") or "").strip()
         session_id = str(body.get("session_id") or uuid.uuid4())
+        audio_input = None
 
-    if not message:
+    if not message and not audio_input:
         return jsonify({"error": "message or audio is required"}), 400
 
+    if not llm_chain.has_api_key():
+        return jsonify({
+            "success": True,
+            "action": "api_key_required",
+            "reply": llm_chain.API_KEY_REQUIRED_WARNING,
+            "warning": llm_chain.API_KEY_REQUIRED_WARNING,
+            "session_id": session_id,
+            "draft": memory_store.get_draft(session_id),
+            "pending_action": memory_store.get_pending_action(session_id),
+        })
+
     try:
-        result = handle_turn(session_id, message)
+        result = handle_turn(session_id, message, audio_input=audio_input)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
 
     result["session_id"] = session_id
-    result["transcript"] = message if request.files else None
     return jsonify(result)
 
 
 @conversation_bp.delete("/api/conversation/<session_id>")
 def clear_session(session_id: str):
     """Clear conversation history and pending draft for a session."""
-    llm_chain.clear_conversation_history(session_id)
     memory_store.clear(session_id)
     return jsonify({"success": True, "message": f"Session {session_id} cleared"})
 
@@ -63,7 +84,7 @@ def clear_session(session_id: str):
 @conversation_bp.post("/api/generate-tts")
 def generate_tts():
     """
-    Placeholder TTS endpoint (mirrors Node backend).
+    Placeholder endpoint returning text for browser speech synthesis.
     Returns fallback_text so the browser uses Web Speech API.
     """
     body = request.get_json(force=True, silent=True) or {}

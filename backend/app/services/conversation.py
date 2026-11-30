@@ -1,4 +1,4 @@
-"""Stateful conversation orchestration for text and transcribed audio turns."""
+"""Stateful conversation orchestration for text and audio turns."""
 
 import uuid
 from datetime import datetime, timezone
@@ -35,8 +35,8 @@ def _record_balance(account_id: str, account_name: str, entries=None) -> float:
 
 
 def _contexts():
-    accounts = load_accounts()
     ledger = load_ledger()
+    accounts = load_accounts(ledger)
     account_lines = [
         f"{account['name']}: ₹{_record_balance(account['id'], account['name'], ledger):g} net"
         for account in accounts
@@ -128,20 +128,46 @@ def _finish(session_id: str, message: str, action: str, **payload):
     if len(history) < 2 or not isinstance(history[-2], HumanMessage) or history[-2].content != user_message:
         memory_store.add_human(session_id, user_message)
     memory_store.add_ai(session_id, message)
+    conversation_complete = action in {"saved", "account_created", "account_deleted", "cancelled", "unrelated"}
     return {"success": True, "reply": message, "action": action, **payload,
+            "conversation_complete": conversation_complete,
+            "transcript": user_message,
             "draft": memory_store.get_draft(session_id)}
 
 
-def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
+def handle_turn(session_id: str, user_message: str, audio_input=None) -> Dict[str, Any]:
     """Run one conversational turn and persist pending/saved state as appropriate."""
+    if not llm_chain.has_api_key():
+        return {
+            "success": True,
+            "reply": llm_chain.API_KEY_REQUIRED_WARNING,
+            "action": "api_key_required",
+            "draft": memory_store.get_draft(session_id),
+            "pending_action": memory_store.get_pending_action(session_id),
+        }
+
     draft = memory_store.get_draft(session_id)
+    pending_action = memory_store.get_pending_action(session_id)
     accounts, ledger, account_context, ledger_context = _contexts()
     turn = llm_chain.classify_conversation_turn(
         session_id, user_message, draft, account_context, ledger_context,
+        pending_action, audio_input,
     )
+    if audio_input:
+        user_message = str(turn.get("original_transcript") or "").strip() or "Voice input"
     action = turn.get("action", "other")
     language = turn.get("detected_language", "mixed")
     account_name = str(turn.get("account_name") or turn.get("customer_name") or "").strip()
+
+    if pending_action and pending_action.get("type") == "create_account" and action not in ("accept", "cancel"):
+        pending_name = pending_action.get("account_name", "that account")
+        message = f"Please confirm creating the account for {pending_name}, or say no to cancel."
+        if "hindi" in language:
+            message = f"{pending_name} ka account banane ke liye haan bolkar confirm karein, ya nahi bolkar cancel karein."
+        elif "marathi" in language:
+            message = f"{pending_name} che account banavnyasathi ho mhanun confirm kara, nahi mhanun cancel kara."
+        return _finish(session_id, message, "awaiting_account_confirmation",
+                       pending_action=pending_action, user_message=user_message)
 
     if action == "create_account":
         if not account_name:
@@ -150,22 +176,20 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
         if existing:
             message = _account_reply("already_exists", existing["name"], language)
             return _finish(session_id, message, "account_exists", account=existing, user_message=user_message)
-        account = {"id": str(uuid.uuid4()), "name": account_name,
-                   "created_at": datetime.now(timezone.utc).isoformat()}
-        accounts.append(account)
-        save_accounts(accounts)
-        append_activity_log({"event": "account_created", "account_id": account["id"],
-                             "account_name": account["name"], "source": "conversation"})
-        message = _account_reply("created", account_name, language)
-        if draft and str(draft.get("customer_name") or "").strip().lower() == account_name.lower():
-            if not draft.get("customer_name") or not draft.get("amount"):
-                message += " " + _missing_details_reply(draft, language)
-                return _finish(session_id, message, "clarification_needed", account=account,
-                               transaction=draft, user_message=user_message)
-            message += " " + (draft.get("confirmation_message") or "Please confirm the pending entry.")
-            return _finish(session_id, message, "awaiting_confirmation", account=account,
-                           transaction=draft, user_message=user_message)
-        return _finish(session_id, message, "account_created", account=account, user_message=user_message)
+        pending_action = {
+            "type": "create_account",
+            "account_name": account_name,
+            "detected_language": language,
+        }
+        memory_store.set_pending_action(session_id, pending_action)
+        if "hindi" in language:
+            message = f"Kya main {account_name} ka account bana doon? Haan bolkar confirm karein, ya nahi bolkar cancel karein."
+        elif "marathi" in language:
+            message = f"{account_name} che account tayar karu ka? Ho mhanun confirm kara, nahi mhanun cancel kara."
+        else:
+            message = f"Should I create the account for {account_name}? Say yes to create it or no to cancel."
+        return _finish(session_id, message, "awaiting_account_confirmation",
+                       pending_action=pending_action, user_message=user_message)
 
     if action == "delete_account":
         account = find_account(accounts, account_name)
@@ -191,7 +215,7 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
         if not account:
             message = _account_reply("not_found", account_name or "That", language)
             return _finish(session_id, message, "account_not_found", user_message=user_message)
-        balance = _record_balance(account["id"], account["name"])
+        balance = _record_balance(account["id"], account["name"], ledger)
         message = f"{account['name']} ka net balance ₹{balance:g} hai." if "hindi" in language else (
             f"{account['name']} cha net balance ₹{balance:g} aahe." if "marathi" in language else
             f"{account['name']}'s net ledger balance is ₹{balance:g}."
@@ -226,8 +250,11 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
         return _finish(session_id, message, "accounts_listed", accounts=accounts,
                        user_message=user_message)
 
-    if turn.get("is_gibberish") or not turn.get("is_ledger_related"):
+    if (turn.get("is_gibberish") or not turn.get("is_ledger_related")) and not (
+        pending_action and action in ("accept", "cancel")
+    ):
         memory_store.clear_draft(session_id)
+        memory_store.clear_pending_action(session_id)
         if "hindi" in language:
             reply = "Main ise ledger ki baat nahi samajh paya. Koi entry save nahi hui; yeh conversation band kar raha hoon."
         elif "marathi" in language:
@@ -237,6 +264,32 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
         return _finish(session_id, reply, "unrelated", user_message=user_message)
 
     if action == "accept":
+        if pending_action and pending_action.get("type") == "create_account":
+            pending_name = str(pending_action.get("account_name") or "").strip()
+            account = find_account(accounts, pending_name)
+            if account:
+                message = _account_reply("already_exists", account["name"], language)
+            else:
+                account = {"id": str(uuid.uuid4()), "name": pending_name,
+                           "created_at": datetime.now(timezone.utc).isoformat()}
+                accounts.append(account)
+                save_accounts(accounts)
+                append_activity_log({"event": "account_created", "account_id": account["id"],
+                                     "account_name": account["name"], "source": "conversation"})
+                message = _account_reply("created", account["name"], language)
+            memory_store.clear_pending_action(session_id)
+
+            if draft and str(draft.get("customer_name") or "").strip().lower() == account["name"].lower():
+                if not draft.get("customer_name") or not draft.get("amount"):
+                    message += " " + _missing_details_reply(draft, language)
+                    return _finish(session_id, message, "clarification_needed", account=account,
+                                   transaction=draft, user_message=user_message)
+                message += " " + (draft.get("confirmation_message") or "Please confirm the pending entry.")
+                return _finish(session_id, message, "awaiting_confirmation", account=account,
+                               transaction=draft, user_message=user_message)
+            return _finish(session_id, message, "account_created", account=account,
+                           user_message=user_message)
+
         if not draft:
             return _finish(session_id, turn.get("reply") or "There is no pending entry to confirm.",
                            "no_pending_entry", user_message=user_message)
@@ -270,6 +323,22 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
         return _finish(session_id, message, "saved", transaction=draft, user_message=user_message)
 
     if action == "cancel":
+        if pending_action and pending_action.get("type") == "create_account":
+            memory_store.clear_pending_action(session_id)
+            message = "Account creation cancelled. Nothing was created." if "hindi" not in language and "marathi" not in language else (
+                "Account banana cancel kiya. Kuch create nahi hua." if "hindi" in language else
+                "Account tayar karne radd kele. Kahi create kele nahi."
+            )
+            if draft:
+                if "hindi" in language:
+                    message += " Ledger entry pending hai; aage badhne ke liye account banaiye, ya entry bhi cancel karein."
+                elif "marathi" in language:
+                    message += " Ledger entry ajun pending aahe; pudhe janyasathi account tayar kara, nahi tar entry suddha radd kara."
+                else:
+                    message += " The ledger entry is still pending; create the account to continue or cancel the entry too."
+                return _finish(session_id, message, "account_creation_cancelled",
+                               transaction=draft, user_message=user_message)
+            return _finish(session_id, message, "cancelled", user_message=user_message)
         if draft:
             memory_store.clear_draft(session_id)
             message = "Entry cancelled. Nothing was saved." if "hindi" not in language and "marathi" not in language else (

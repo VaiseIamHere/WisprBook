@@ -1,6 +1,6 @@
 """
 Voice processing route: POST /api/process-voice
-Mirrors the behaviour of the Node server.js /api/process-voice endpoint.
+Audio extraction endpoint retained for API compatibility; the frontend uses /api/conversation.
 """
 
 import base64
@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
 
 from app.services import llm_chain
+from app.services.memory import memory_store
 from app.services.storage import (
     load_ledger, load_accounts, save_accounts,
     find_account, append_activity_log,
@@ -23,6 +24,13 @@ voice_bp = Blueprint("voice", __name__)
 def process_voice():
     if "audio" not in request.files:
         return jsonify({"error": "No audio file provided"}), 400
+
+    if not llm_chain.has_api_key():
+        return jsonify({
+            "success": True,
+            "valid": False,
+            "warning": llm_chain.API_KEY_REQUIRED_WARNING,
+        })
 
     audio_file = request.files["audio"]
     raw_bytes = audio_file.read()
@@ -64,14 +72,24 @@ def process_voice():
             return jsonify({"success": True, "account_action": "already_exists",
                             "account_name": existing["name"],
                             "detected_language": parsed.get("detected_language")})
-        account = {"id": str(uuid.uuid4()), "name": spoken_account_name,
-                   "created_at": datetime.now(timezone.utc).isoformat()}
-        accounts.append(account)
-        save_accounts(accounts)
-        append_activity_log({"event": "account_created", "account_id": account["id"],
-                              "account_name": account["name"], "source": "voice"})
-        return jsonify({"success": True, "account_action": "created", "account": account,
-                        "detected_language": parsed.get("detected_language")})
+        session_id = str(request.form.get("session_id") or uuid.uuid4())
+        pending_action = {
+            "type": "create_account",
+            "account_name": spoken_account_name,
+            "detected_language": parsed.get("detected_language", "mixed"),
+        }
+        memory_store.set_pending_action(session_id, pending_action)
+        language = pending_action["detected_language"]
+        if "hindi" in language:
+            message = f"Kya main {spoken_account_name} ka account bana doon? Haan bolkar confirm karein, ya nahi bolkar cancel karein."
+        elif "marathi" in language:
+            message = f"{spoken_account_name} che account tayar karu ka? Ho mhanun confirm kara, nahi mhanun cancel kara."
+        else:
+            message = f"Should I create the account for {spoken_account_name}? Say yes to create it or no to cancel."
+        return jsonify({"success": True, "action": "awaiting_account_confirmation",
+                        "account_action": "confirmation_required", "account_name": spoken_account_name,
+                        "pending_action": pending_action, "session_id": session_id,
+                        "confirmation_message": message, "detected_language": language})
 
     # ── Account deletion ────────────────────────────────────────────────────
     if parsed["request_type"] == "delete_account":

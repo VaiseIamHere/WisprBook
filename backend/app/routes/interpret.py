@@ -1,6 +1,6 @@
 """
 Interpret-response route: POST /api/interpret-response
-Mirrors the Node server.js /api/interpret-response endpoint.
+Spoken response interpretation endpoint for clients using the compatibility API.
 """
 
 from flask import Blueprint, request, jsonify
@@ -19,6 +19,13 @@ def interpret_response():
 
     if not transcript or not record:
         return jsonify({"error": "transcript and record are required"}), 400
+
+    if not llm_chain.has_api_key():
+        return jsonify({
+            "success": True,
+            "action": "api_key_required",
+            "warning": llm_chain.API_KEY_REQUIRED_WARNING,
+        })
 
     try:
         decision = llm_chain.interpret_reply(transcript, record)

@@ -26,6 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 os.chdir(HERE)
 sys.path.insert(0, str(HERE))
+os.environ.setdefault("GEMINI_API_KEY", "verify-only-key")
 
 PASS = "\033[32m✔\033[0m"
 FAIL = "\033[31m✘\033[0m"
@@ -350,15 +351,17 @@ from app.services.memory import memory_store as _memory_store  # noqa: E402
 from app.schemas import ConversationTurn  # noqa: E402
 
 
-def _langgraph_session_memory():
+def _classifier_uses_recent_session_history():
     original_factory = _llm_chain._make_model
     _memory_store.clear("runnable-memory-check")
+    observed_calls = []
 
     class FakeModel:
         def with_structured_output(self, schema):
             class FakeStructuredModel:
                 def invoke(self, messages):
                     assert messages[-1].type == "human"
+                    observed_calls.append(messages)
                     return schema(
                         action="other", request_type="other", is_ledger_related=True,
                         is_gibberish=False, reply="I can help with the ledger.",
@@ -369,16 +372,14 @@ def _langgraph_session_memory():
     try:
         for message in ("First turn", "Second turn"):
             _llm_chain.classify_conversation_turn("runnable-memory-check", message, None, "", "")
-        snapshot = _llm_chain._conversation_graph.get_state({
-            "configurable": {"thread_id": "runnable-memory-check"}
-        })
-        history = snapshot.values["messages"]
-        assert len(history) == 4
-        assert history[0].content == "First turn"
-        assert history[2].content == "Second turn"
+            _memory_store.add_human("runnable-memory-check", message)
+            _memory_store.add_ai("runnable-memory-check", f"Reply to {message}")
+        second_call = [message.content for message in observed_calls[1]]
+        assert "First turn" in second_call
+        assert "Reply to First turn" in second_call
+        assert second_call[-1] == "Second turn"
     finally:
         _llm_chain._make_model = original_factory
-        _llm_chain.clear_conversation_history("runnable-memory-check")
         _memory_store.clear("runnable-memory-check")
 
 
@@ -476,15 +477,18 @@ def _edit_before_confirm():
 
 
 def _conversation_accepts_audio_upload():
-    original_transcribe = _llm_chain.transcribe_audio
     original_classify = _llm_chain.classify_conversation_turn
+    captured = {}
     _storage.save_accounts([])
     _storage.save_ledger([])
-    _llm_chain.transcribe_audio = lambda audio, mime: "show my accounts"
-    _llm_chain.classify_conversation_turn = lambda *args, **kwargs: {
-        "action": "list_accounts", "detected_language": "english",
-        "is_ledger_related": True, "is_gibberish": False,
-    }
+    def classify_audio(*args, **kwargs):
+        captured["audio_input"] = kwargs.get("audio_input") or args[6]
+        return {
+            "action": "list_accounts", "detected_language": "english",
+            "is_ledger_related": True, "is_gibberish": False,
+            "original_transcript": "show my accounts",
+        }
+    _llm_chain.classify_conversation_turn = classify_audio
     try:
         response = client.post("/api/conversation", data={
             "session_id": "audio-session-check",
@@ -493,8 +497,9 @@ def _conversation_accepts_audio_upload():
         assert response["session_id"] == "audio-session-check"
         assert response["transcript"] == "show my accounts"
         assert response["action"] == "accounts_listed"
+        assert captured["audio_input"]["audio_base64"] == "ZmFrZS13ZWJtLWF1ZGlv"
+        assert captured["audio_input"]["mime_type"] == "audio/webm"
     finally:
-        _llm_chain.transcribe_audio = original_transcribe
         _llm_chain.classify_conversation_turn = original_classify
         _memory_store.clear("audio-session-check")
 
@@ -523,7 +528,7 @@ def _process_voice_upload_and_account_gate():
 
 
 check("Confirmation requires an existing account and persists JSON", _account_check_and_persistence)
-check("LangGraph retains messages by session ID", _langgraph_session_memory)
+check("Conversation classifier receives recent session history", _classifier_uses_recent_session_history)
 check("Conversation retains details across clarification turns", _conversation_memory_across_turns)
 check("Edit remains pending until acceptance, then persists", _edit_before_confirm)
 check("Conversation accepts uploaded audio in an existing session", _conversation_accepts_audio_upload)

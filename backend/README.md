@@ -1,6 +1,6 @@
 # WisprBook Flask Backend
 
-This is WisprBook's primary backend. It runs on port `5000`, serves the frontend from the project-level `public/` directory, and uses Flask, LangChain, and Gemini. `server.js` remains available as an optional legacy backend.
+This is WisprBook's backend. It runs on port `5000`, serves the frontend from the project-level `public/` directory, and uses Flask, LangChain, and Gemini.
 
 ## Setup and run
 
@@ -15,7 +15,7 @@ Copy-Item .env.example .env
 python run.py
 ```
 
-The application defaults to `http://localhost:5000` (frontend and API). `PORT`, `FLASK_DEBUG`, and comma-separated `CORS_ORIGINS` can be set in `.env`. Frontend API calls target port 5000 by default; set `window.WISPRBOOK_API_BASE` before `app.js` to override it for another deployment.
+The application defaults to `http://localhost:5000` (frontend and API). `PORT`, `FLASK_DEBUG`, `LOG_ACTIVITY`, and comma-separated `CORS_ORIGINS` can be set in `.env`. `LOG_ACTIVITY` defaults to `true`; set it to `false` to stop writing `data/activity.log`. If `GEMINI_API_KEY` is missing or still has the example placeholder, Gemini-backed features return a visible warning instead of failing the request. Frontend API calls target port 5000 by default; set `window.WISPRBOOK_API_BASE` before `app.js` to override it for another deployment.
 
 ## API
 
@@ -32,7 +32,7 @@ The application defaults to `http://localhost:5000` (frontend and API). `PORT`, 
 | `DELETE` | `/api/accounts/<account_id>` | Delete an account and its ledger entries |
 | `POST` | `/api/generate-tts` | Return browser TTS fallback text |
 
-The conversation endpoint returns `reply`, `action`, `session_id`, `draft`, and any relevant transaction/account/balance payload. Sessions retain LangChain message history and a pending transaction in process memory. Ledger, account, and dated activity data are stored as JSON under the project-level `data/` directory; older ledger entries without account IDs are associated by customer name when accounts are loaded.
+The conversation endpoint returns `reply`, `action`, `session_id`, `draft`, and any relevant transaction/account/balance payload. Audio transcription and intent extraction happen in one Gemini request. Voice account creation is held as a pending action and requires a separate affirmative turn before the account is saved. Sessions retain recent message history, pending transactions, and pending actions in process memory; at most the latest eight messages are sent as conversational context for each model request. Ledger, account, and dated activity data are stored as JSON under the project-level `data/` directory; older ledger entries without account IDs are associated by customer name when accounts are loaded.
 
 ## Structure
 

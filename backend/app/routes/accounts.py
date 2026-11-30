@@ -1,6 +1,6 @@
 """
 Accounts routes: GET/POST /api/accounts, DELETE /api/accounts/<id>
-Mirrors the Node server.js account endpoints.
+Account CRUD endpoints for the Flask application.
 """
 
 import uuid

@@ -1,23 +1,12 @@
-"""
-LangChain + Gemini chain for WisprBook.
-
-Two chains:
-  1. voice_to_record   – audio (base64) + prompt → structured UdhaarRecord JSON
-  2. interpret_reply   – text transcript + pending record → accept/cancel/edit decision
-  3. apply_edit        – pending record + edit instruction → updated UdhaarRecord JSON
-  4. conversation_turn – stateful multi-turn chat using session memory
-"""
+"""LangChain + Gemini model operations for WisprBook."""
 
 import json
 import os
-from typing import Annotated, Any, Dict, TypedDict
+from typing import Any, Dict, TypedDict
 
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langgraph.checkpoint.memory import MemorySaver
+from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
 
 from app.schemas import UdhaarRecord, InterpretDecision, ConversationTurn
 from app.services.memory import memory_store
@@ -25,14 +14,11 @@ from app.services.storage import get_indian_date_info
 
 
 class _ConversationState(TypedDict):
-    """LangGraph state: messages are appended with the built-in message reducer."""
+    """Inputs for one request-scoped conversational classification."""
 
     system_text: str
-    messages: Annotated[list[Any], add_messages]
+    messages: list[Any]
     turn: Dict[str, Any]
-
-
-_conversation_checkpointer = MemorySaver()
 
 
 def _classify_conversation_node(state):
@@ -42,21 +28,28 @@ def _classify_conversation_node(state):
         *state.get("messages", []),
     ])
     turn = result.model_dump()
-    return {
-        "turn": turn,
-        "messages": [AIMessage(content=json.dumps(turn, ensure_ascii=False))],
-    }
+    return {"turn": turn}
 
 
 _conversation_builder = StateGraph(_ConversationState)
 _conversation_builder.add_node("classify", _classify_conversation_node)
 _conversation_builder.add_edge(START, "classify")
 _conversation_builder.add_edge("classify", END)
-_conversation_graph = _conversation_builder.compile(checkpointer=_conversation_checkpointer)
+_conversation_graph = _conversation_builder.compile()
 
 # ── Model factory ────────────────────────────────────────────────────────────
 
+API_KEY_REQUIRED_WARNING = "Warning: API_KEY required for using this feature."
+
+
+def has_api_key() -> bool:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    return bool(key and key.lower() not in {"your_gemini_api_key_here", "your_api_key"})
+
+
 def _make_model(temperature: float = 0.0) -> ChatGoogleGenerativeAI:
+    if not has_api_key():
+        raise RuntimeError(API_KEY_REQUIRED_WARNING)
     return ChatGoogleGenerativeAI(
         model="gemini-3.8-flash",
         google_api_key=os.environ.get("GEMINI_API_KEY", ""),
@@ -189,67 +182,14 @@ def apply_edit(record: Dict[str, Any], instruction: str, language: str) -> Dict[
     return updated
 
 
-# ── Chain: conversational multi-turn via text ─────────────────────────────────
-
-CONV_SYSTEM = """You are a helpful, concise voice ledger assistant for Indian small business owners.
-You manage udhaar (credit) transactions. Reply in the SAME language mix the user uses (Hindi/English/Marathi or any code-switch).
-
-Today: {today} ({weekday}), IST.
-
-If the user wants to log a transaction, ask for any missing details (name, amount).
-Once you have enough info, produce a draft confirmation message.
-Keep replies short — they will be spoken aloud via TTS.
-"""
-
-def conversation_turn(session_id: str, user_message: str) -> str:
-    """
-    Multi-turn conversational chat using LangChain message history.
-    Returns the assistant's reply text.
-    """
-    indian = get_indian_date_info()
-    system_text = CONV_SYSTEM.format(today=indian["iso"], weekday=indian["weekday"])
-
-    model = _make_model(temperature=0.3)
-
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", system_text),
-        MessagesPlaceholder(variable_name="history"),
-        ("human", "{input}"),
-    ])
-
-    chain = prompt | model
-
-    history = memory_store.get_history(session_id)
-    response = chain.invoke({"history": history, "input": user_message})
-    reply_text = response.content if hasattr(response, "content") else str(response)
-
-    # Persist to memory
-    memory_store.add_human(session_id, user_message)
-    memory_store.add_ai(session_id, reply_text)
-
-    return reply_text
-
-
-def transcribe_audio(audio_base64: str, mime_type: str) -> str:
-    """Transcribe a browser audio clip with Gemini's multimodal input support."""
-    model = _make_model()
-    message = HumanMessage(content=[
-        {"type": "file", "source_type": "base64", "data": audio_base64, "mime_type": mime_type},
-        {"type": "text", "text": "Transcribe the speech exactly. Preserve Hindi, English, Marathi, and code-switching. Return only the transcription; do not answer it."},
-    ])
-    response = model.invoke([message])
-    content = response.content if hasattr(response, "content") else response
-    if isinstance(content, list):
-        return " ".join(str(part.get("text", "")) if isinstance(part, dict) else str(part) for part in content).strip()
-    return str(content).strip()
-
-
 def classify_conversation_turn(
     session_id: str,
     user_message: str,
     draft: Dict[str, Any] | None,
     account_context: str,
     ledger_context: str,
+    pending_action: Dict[str, Any] | None = None,
+    audio_input: Dict[str, str] | None = None,
 ) -> Dict[str, Any]:
     """Classify one turn and extract its ledger fields using LangChain structured output."""
     indian = get_indian_date_info()
@@ -257,6 +197,8 @@ def classify_conversation_turn(
 Today is {indian['iso']} ({indian['weekday']}) in Asia/Kolkata. Reply in the user's language: Hindi, English, Marathi, or their code-switched mix. Keep spoken replies brief.
 
 Classify the latest turn's action as one of transaction, create_account, delete_account, balance_query, account_query, list_accounts, accept, cancel, edit, other.
+- A create_account request only proposes account creation; it is never approval to create the account. When there is no pending action, return create_account and ask the user to confirm.
+- If the pending action below is account creation, classify a clear yes as accept and a clear no as cancel. The application creates the account only after accept.
 - "Naya khata banao for Mithai wala" is create_account; adding an amount/entry to a customer is transaction.
 - "Haan confirm karo" / "yes" for a pending draft is accept; "nahi cancel" is cancel.
 - Corrections such as "450 nahi 500 kar do" or "Add 1 kg sugar too" are edit.
@@ -265,21 +207,35 @@ Classify the latest turn's action as one of transaction, create_account, delete_
 - If a pending transaction is incomplete, interpret short replies as the missing detail for that transaction.
 
 Current pending transaction: {draft or 'none'}
+Current pending action: {pending_action or 'none'}
 Known accounts and current balances: {account_context or 'none'}
 Recent ledger context: {ledger_context or 'none'}
 
 For transaction or edit actions, return the complete best-known transaction fields, preserving fields from the pending transaction unless corrected. Do not invent a customer or amount. Set request_type consistently. For account actions and balance queries, put the target in account_name. Set is_ledger_related true for supported ledger actions, false for unrelated input; set is_gibberish for unintelligible speech. Populate reply and confirmation_message with a TTS-friendly response in the user's language. For accept/cancel, keep reply concise.
+If the latest input includes audio, transcribe it exactly into original_transcript and classify/extract its meaning in this same response. Do not require a separate transcription step.
 Known accounts are the source of truth. When the speaker clearly refers to one by pronunciation, transliteration, or a familiar nickname, return that account's exact saved name in customer_name/account_name. If multiple accounts could match, do not guess: leave the transaction customer_name empty and ask a short spoken clarification naming the candidates. Never silently substitute a merely similar name.
 When editing a pending transaction, include changed_fields with only the fields the user explicitly changed, including fields to clear (for example reminder=false or due_date=null). Preserve all other fields.
 Date rules: convert relative due dates to ISO dates using today above; named weekdays refer to the next future occurrence unless the user clearly means today. Never return a past reminder date."""
 
-    result = _conversation_graph.invoke(
-        {"system_text": system_text, "messages": [HumanMessage(content=user_message)]},
-        config={"configurable": {"thread_id": session_id}},
-    )
+    recent_history = memory_store.get_history(session_id)[-8:]
+    if audio_input:
+        current_turn = HumanMessage(content=[
+            {
+                "type": "file",
+                "source_type": "base64",
+                "data": audio_input["audio_base64"],
+                "mime_type": audio_input["mime_type"],
+            },
+            {
+                "type": "text",
+                "text": "This is the user's latest spoken turn. Transcribe it exactly, preserving Hindi, English, Marathi, and code-switching, then classify the request and return the structured fields.",
+            },
+        ])
+    else:
+        current_turn = HumanMessage(content=user_message)
+
+    result = _conversation_graph.invoke({
+        "system_text": system_text,
+        "messages": [*recent_history, current_turn],
+    })
     return result["turn"]
-
-
-def clear_conversation_history(session_id: str) -> None:
-    """Remove a session's persisted LangGraph checkpoint and message history."""
-    _conversation_checkpointer.delete_thread(session_id)

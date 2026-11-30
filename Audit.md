@@ -4,16 +4,15 @@ This file records the known project changes and current implementation state. Ne
 
 ## Current project state
 
-- WisprBook is a voice-first ledger application for small businesses. Its vanilla HTML/CSS/JavaScript frontend is served by the primary Flask backend in `backend/`, which runs on port 5000. The Node.js/Express server remains available as an optional legacy implementation.
-- The Flask API supports voice transaction extraction, spoken confirmation interpretation and editing, account creation/deletion, transaction confirmation, ledger/account reads, and `/api/conversation` for text or audio turns keyed by session ID. LangGraph retains messages and JSON files share the project-level `data/` directory.
+- WisprBook is a voice-first ledger application for small businesses. Its browser-based HTML/CSS/JavaScript frontend is served by the Flask backend in `backend/`, which runs on port 5000.
+- The Flask API supports voice transaction extraction, spoken confirmation interpretation and editing, account creation/deletion, transaction confirmation, ledger/account reads, and `/api/conversation` for text or audio turns keyed by session ID. Recent conversational history and pending actions are held in process memory; JSON files share the project-level `data/` directory.
 - The Python API includes Gemini structured audio extraction, account CRUD and voice actions, balance/account queries, account checks before saving, accept/cancel/edit handling, IST reminder normalization, ledger/account/activity persistence, and an in-process pending-draft state.
-- The working tree contains existing uncommitted changes across the Node backend, frontend, and Python backend. Preserve those changes; this audit records the visible scope without claiming an exact creation date or author.
+- The working tree contains existing changes across the frontend and Python backend. Preserve those changes; this audit records the visible scope without claiming an exact creation date or author.
 
 ## Known working-tree changes before this audit
 
 - `.gitignore`: excludes the generated `data/` directory.
-- `README.md`: now documents Flask as primary, Python setup, and Node as optional.
-- `server.js`: adds persistent ledger and account storage, activity logging with India-local dates, future reminder normalization, account APIs and voice account actions, account checks before transaction confirmation, and an API for interpreting spoken accept/cancel/edit responses.
+- `README.md`: documents the Flask backend, browser frontend, Docker Compose, and local Python setup.
 - `public/app.js`: uses the session-based conversation endpoint for voice, edits, confirmation, and cancellation; it retains account/ledger rendering and refreshes after changes.
 - `public/index.html` and `public/style.css`: add account navigation/listing, account transaction views, and related layout and styling.
 - `backend/`: Python Flask/LangChain/Gemini implementation, API routes, conversation state, JSON persistence, requirements, and offline verification script.
@@ -64,3 +63,44 @@ This file records the known project changes and current implementation state. Ne
 - Removed the deprecated browser confirmation recognizer, one-shot `/api/process-voice`, `/api/confirm`, and `/api/interpret-response` frontend code paths, plus their obsolete retry and replay controls. Kept the API routes for existing compatibility. Added the project rule in `AGENTS.md` to remove dead code when deprecating behavior.
 - Improved the conversation prompt to use canonical names from the known-account list when a spoken reference is clear, and to ask when it is ambiguous. Pending-draft gibberish/unrelated turns now clear the draft and end the loop without saving.
 - Verification: static search found no references in `public/` to the removed frontend endpoints, recognition handlers, or controls. `docker compose up --build -d` rebuilt and restarted the application successfully. No test suite was run.
+
+### 2026-11-30 — Remove the retired Node backend
+
+- Removed `server.js`, `package.json`, `pnpm-lock.yaml`, and the root Node-oriented `.env.example`. Kept `public/app.js` as browser frontend code. Removed the unused `node_modules/` ignore entry and stale Node server references from active Python documentation/comments; removed the obsolete port 3000 CORS origins.
+- Rewrote the root README for the current Flask + browser frontend + Docker Compose architecture and updated the backend README and `AGENTS.md` to describe Flask as the only backend runtime.
+- Verification: searched active project files for Node server, package manager, and port 3000 references; retained references in earlier audit entries as historical work records. No tests were run.
+
+### 2026-11-30 — Rework the conversation and accounts layout
+
+- Moved the conversation and accounts into a shared right-hand workspace next to the voice panel, widened the usable desktop grid without fixed minimum-width overflow, and kept a single-column flow for smaller screens.
+- Added a theme-matched, keyboard-accessible Accounts show/hide control that exposes its state with `aria-expanded` and hides the account list/details together. Accounts remain open by default.
+- Verification: reviewed the updated HTML structure and responsive CSS. No tests or browser checks were run.
+
+### 2026-11-30 — Document current architecture
+
+- Added `Architecture.md` to describe the current browser/Flask architecture, conversational request flow, API surface, Gemini/LangGraph integration, persistence and session-state boundaries, and Docker/local deployment.
+- Updated `AGENTS.md` to direct agents to consult `Architecture.md` for current architecture and to update it alongside `Audit.md` whenever architectural changes are made.
+- Verification: compared the document against the Flask app factory, route/service files, frontend, Dockerfile, Compose file, and root README. No tests were run.
+
+### 2026-11-30 — Require account creation confirmation and handle optional configuration
+
+- Changed conversational and compatibility voice account creation to stage a session-scoped pending action and create the account only after an affirmative response. A negative response cancels creation; the UI buttons now send account-specific approval/cancellation text. Existing ledger drafts are retained if account creation is declined.
+- Added `LOG_ACTIVITY` handling to the shared activity-log writer, defaulting to enabled, and documented it in the backend environment example and setup guide.
+- Added a shared Gemini API-key check and non-error warning responses for conversation, direct voice extraction, and reply interpretation routes. The browser shows the warning and stops the current listen loop without clearing session state; health/account/ledger operations remain usable without Gemini.
+- Updated `Architecture.md` and the backend setup guide with the confirmation, logging, and missing-key behavior. Corrected `AGENTS.md` to require reading both `Audit.md` and `Architecture.md` while treating the architecture document as the current source of truth.
+- Verification: reviewed the affected conversation, API, storage, and UI paths statically. No tests or runtime checks were run.
+
+### 2026-11-30 — Stop the voice loop after completed actions
+
+- Added an explicit `conversation_complete` field to conversational API results for saved entries, created/deleted accounts, cancellation, and unrelated terminal input.
+- Updated the browser to honor the API completion flag (with action-name fallback for older responses), speak the final reply, then stop recording and clear the session. Clarification and pending-confirmation turns remain active.
+- Updated `Architecture.md` to describe the completion contract between API and browser.
+- Verification: statically reviewed terminal and non-terminal action handling. No tests or browser checks were run.
+
+### 2026-11-30 — Reduce conversational API latency
+
+- Combined audio transcription and intent/record extraction into one structured Gemini request for `/api/conversation`, removing the separate transcription call from the primary UI path.
+- Made the LangGraph classifier request-scoped and supplied it with the latest eight session messages from the existing memory store, avoiding a second retained history and limiting prompt growth. Reused one ledger read while building account/balance context.
+- Removed the unused legacy conversational text chain, separate conversation transcription helper, and checkpoint-clearing call; updated the offline verification script to match the new flow.
+- Changed the processing state label to “Working on Your Request” and its sublabel to “Understanding your voice and details”; corrected the request-scoped graph description. Updated `Architecture.md`, the backend README, and the root README with the optimized flow and session-state design.
+- Verification: reviewed route arguments, recent-history input, and API response transcript handling statically. No tests or runtime checks were run.

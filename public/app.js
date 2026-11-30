@@ -11,6 +11,10 @@ let conversationSessionId = null;
 let conversationActive = false;
 let discardNextAudio = false;
 let speechTurn = 0;
+let pendingAccountConfirmation = false;
+const TERMINAL_CONVERSATION_ACTIONS = new Set([
+  'saved', 'account_created', 'account_deleted', 'cancelled', 'unrelated',
+]);
 
 const idleState = document.getElementById('idle-state');
 const recordingState = document.getElementById('recording-state');
@@ -32,8 +36,12 @@ const voiceConfirmationStatus = document.getElementById('voice-confirmation-stat
 
 recordBtn.addEventListener('click', () => startRecording({ automatic: false }));
 stopBtn.addEventListener('click', stopRecording);
-confirmBtn.addEventListener('click', () => sendTextTurn('Yes, confirm the pending entry.'));
-rejectBtn.addEventListener('click', () => sendTextTurn('No, cancel the pending entry.'));
+confirmBtn.addEventListener('click', () => sendTextTurn(
+  pendingAccountConfirmation ? 'Yes, create the pending account.' : 'Yes, confirm the pending entry.',
+));
+rejectBtn.addEventListener('click', () => sendTextTurn(
+  pendingAccountConfirmation ? 'No, cancel the pending account.' : 'No, cancel the pending entry.',
+));
 
 async function startRecording({ automatic = false } = {}) {
   if (mediaRecorder?.state === 'recording') return;
@@ -180,13 +188,48 @@ async function postConversation(body, headers) {
 
 async function handleConversationResult(result) {
   conversationSessionId = result.session_id || conversationSessionId;
+  if (result.action === 'api_key_required') {
+    const warning = result.warning || result.reply || 'Warning: API_KEY required for using this feature.';
+    showError(warning);
+    voiceConfirmationStatus.textContent = warning;
+    conversationActive = false;
+    speechTurn++;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    setState('idle');
+    return;
+  }
+
   const transaction = result.transaction || result.draft;
-  if (transaction) {
+  pendingAccountConfirmation = result.action === 'awaiting_account_confirmation'
+    || result.pending_action?.type === 'create_account';
+  confirmBtn.querySelector('span').textContent = pendingAccountConfirmation ? 'Create account' : 'Confirm';
+  rejectBtn.querySelector('span').textContent = 'Cancel';
+
+  if (pendingAccountConfirmation) {
+    if (transaction) {
+      currentRecord = transaction;
+      renderConversationDraft(transaction, result.reply, result.action);
+      document.querySelector('.data-card').classList.remove('hidden');
+      document.querySelector('.json-card').classList.remove('hidden');
+    } else {
+      currentRecord = null;
+      confirmationMsg.textContent = result.reply || 'Confirm account creation?';
+      voiceConfirmationStatus.textContent = result.reply || 'Confirm account creation?';
+      document.querySelector('.data-card').classList.add('hidden');
+      document.querySelector('.json-card').classList.add('hidden');
+    }
+    resultSection.classList.remove('hidden');
+  } else if (transaction) {
     currentRecord = transaction;
     renderConversationDraft(transaction, result.reply, result.action);
+    document.querySelector('.data-card').classList.remove('hidden');
+    document.querySelector('.json-card').classList.remove('hidden');
     resultSection.classList.remove('hidden');
   } else if (result.action !== 'saved') {
     currentRecord = null;
+    pendingAccountConfirmation = false;
+    document.querySelector('.data-card').classList.remove('hidden');
+    document.querySelector('.json-card').classList.remove('hidden');
     resultSection.classList.add('hidden');
   }
 
@@ -196,8 +239,11 @@ async function handleConversationResult(result) {
     loadAccounts();
   }
 
+  const conversationComplete = typeof result.conversation_complete === 'boolean'
+    ? result.conversation_complete
+    : TERMINAL_CONVERSATION_ACTIONS.has(result.action);
   speakReply(result.reply || 'I am ready for your next request.', transaction?.detected_language,
-    ['saved', 'cancelled', 'unrelated'].includes(result.action));
+    conversationComplete);
 }
 
 function speakReply(message, language = 'mixed', terminal = false) {
@@ -226,6 +272,9 @@ function finishConversation() {
   conversationActive = false;
   conversationSessionId = null;
   currentRecord = null;
+  pendingAccountConfirmation = false;
+  confirmBtn.querySelector('span').textContent = 'Confirm';
+  rejectBtn.querySelector('span').textContent = 'Cancel';
   resultSection.classList.add('hidden');
   setState('idle');
   if (sessionId) {
@@ -414,6 +463,17 @@ document.getElementById('add-account-btn').addEventListener('click', async () =>
   } catch (error) {
     showError(error.message || 'Could not create account.');
   }
+});
+
+document.getElementById('toggle-accounts-btn').addEventListener('click', event => {
+  const button = event.currentTarget;
+  const content = document.getElementById('account-content');
+  const label = document.getElementById('accounts-toggle-label');
+  const expanded = button.getAttribute('aria-expanded') === 'true';
+  button.setAttribute('aria-expanded', String(!expanded));
+  button.setAttribute('aria-label', `${expanded ? 'Expand' : 'Collapse'} accounts section`);
+  label.textContent = expanded ? 'Show' : 'Hide';
+  content.hidden = expanded;
 });
 
 document.getElementById('delete-account-btn').addEventListener('click', async () => {

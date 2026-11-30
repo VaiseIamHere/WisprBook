@@ -1,7 +1,6 @@
 """
 JSON persistence: ledger, accounts, and activity log.
-Matches the data format used by the Node.js server.js.
-Data is stored under <project_root>/data/ so both backends share the same files.
+Data is stored under <project_root>/data/ for persistent ledger and account records.
 """
 
 import json
@@ -54,7 +53,7 @@ def parse_iso_date(date_str: Optional[str]):
 def normalize_future_reminder(record: Dict[str, Any]) -> Dict[str, Any]:
     """
     Ensure due_date and reminder_at are always in the future.
-    Mirrors normalizeFutureReminder() from server.js.
+    Normalize a reminder date to a future date in India Standard Time.
     """
     if not record.get("reminder"):
         return record
@@ -96,7 +95,7 @@ def save_ledger(ledger: List[Dict[str, Any]]) -> None:
 
 # ── Accounts ─────────────────────────────────────────────────────────────────
 
-def load_accounts() -> List[Dict[str, Any]]:
+def load_accounts(ledger: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     _ensure_data_dir()
     accounts: List[Dict[str, Any]] = []
     try:
@@ -106,11 +105,10 @@ def load_accounts() -> List[Dict[str, Any]]:
     except Exception:
         accounts = []
 
-    # Match the Node backend's startup migration for older ledger files that
-    # predate account IDs/storage.
+    # Associate older ledger records without account IDs by their customer name.
     known_names = {str(account.get("name", "")).strip().lower() for account in accounts}
     migrated = False
-    for entry in load_ledger():
+    for entry in (ledger if ledger is not None else load_ledger()):
         name = str(entry.get("customer_name") or "").strip()
         if name and name.lower() != "unknown" and name.lower() not in known_names:
             accounts.append({
@@ -142,6 +140,8 @@ def find_account_by_id(accounts: List[Dict[str, Any]], account_id: str) -> Optio
 # ── Activity log ─────────────────────────────────────────────────────────────
 
 def append_activity_log(event: Dict[str, Any]) -> None:
+    if os.getenv("LOG_ACTIVITY", "true").strip().lower() != "true":
+        return
     _ensure_data_dir()
     indian = get_indian_date_info()
     entry = {

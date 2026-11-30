@@ -1,4 +1,4 @@
-"""Pydantic schema matching the existing server.js udhaar JSON schema."""
+"""Pydantic schemas for ledger records and conversational actions."""
 
 from typing import List, Literal, Optional
 from pydantic import BaseModel, Field

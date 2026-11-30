@@ -16,6 +16,8 @@ class SessionMemoryStore:
         self._sessions: Dict[str, InMemoryChatMessageHistory] = {}
         # Pending draft record keyed by session_id
         self._drafts: Dict[str, dict] = {}
+        # Pending non-ledger actions (for example, account creation) by session_id
+        self._pending_actions: Dict[str, dict] = {}
 
     # ── Message history ──────────────────────────────────────────────────────
 
@@ -34,6 +36,7 @@ class SessionMemoryStore:
     def clear(self, session_id: str) -> None:
         self._sessions.pop(session_id, None)
         self._drafts.pop(session_id, None)
+        self._pending_actions.pop(session_id, None)
 
     # ── Draft pending record ─────────────────────────────────────────────────
 
@@ -45,6 +48,15 @@ class SessionMemoryStore:
 
     def clear_draft(self, session_id: str) -> None:
         self._drafts.pop(session_id, None)
+
+    def get_pending_action(self, session_id: str) -> dict | None:
+        return self._pending_actions.get(session_id)
+
+    def set_pending_action(self, session_id: str, action: dict) -> None:
+        self._pending_actions[session_id] = action
+
+    def clear_pending_action(self, session_id: str) -> None:
+        self._pending_actions.pop(session_id, None)
 
 # Global singleton
 memory_store = SessionMemoryStore()

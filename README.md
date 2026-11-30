@@ -1,110 +1,72 @@
-# 📒 WisprBook — Voice-First Udhaar (Credit) & Bill Assistant
+# WisprBook
 
-A prototype voice-first assistant for Indian small business owners (kirana shops, plumbers, tailors) to log udhaar (credit) transactions by speaking naturally in Hindi, English, Marathi, or any mix.
+WisprBook is a voice-first ledger for small businesses. Speak naturally in Hindi, English, Marathi, or code-switched language to create customer accounts, record credit/debit entries, ask about accounts, and confirm or correct a pending entry.
 
-## 🎯 What It Does
+## Architecture
 
-**Speak → Extract → Confirm → Record**
+- **Frontend:** Vanilla HTML, CSS, and browser JavaScript in `public/`. The browser records audio and sends each turn to the Flask conversation API.
+- **Backend:** Python Flask in `backend/`, using LangChain/LangGraph for structured Gemini interactions; recent conversation history and pending actions live in process memory.
+- **Persistence:** JSON files under `data/`, mounted as a named Docker volume when using Compose.
+- **Speech:** Browser speech synthesis reads assistant replies; the backend interprets uploaded audio.
 
-1. **Speak naturally** (code-switched): *"Ramesh Sharma ke khate mein 450 rupaye likh do — 2 kilo atta aur tel — aur Friday ka reminder laga do."*
-2. **AI extracts** entities: Customer, Amount, Items, Due Date, Reminder
-3. **Confirms in your language**: *"Ramesh Sharma, 450 rupees udhaar, due Friday. Confirm?"*
-4. **Shows structured JSON** and saves to ledger
+The Flask application serves both the frontend and API on port `5000`. The JavaScript in `public/app.js` runs in the browser and requires no JavaScript package installation.
 
-## 🛠️ Tech Stack
+## Run with Docker Compose
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | Vanilla HTML/CSS/JS, MediaRecorder API |
-| Backend | Python + Flask (primary), LangChain/LangGraph + Gemini |
-| Legacy backend | Node.js + Express (`pnpm run start:node`) |
-| AI Engine | Gemini (audio understanding + structured output) |
-| Voice Input | Browser MediaRecorder (WebM/Opus) |
-| Voice Output | Browser Web Speech API (TTS) |
-| Confirmation | Browser Speech Recognition with button fallback |
-| Persistence | JSON ledger and dated activity log |
+1. Copy `backend/.env.example` to `backend/.env` and set `GEMINI_API_KEY`.
+2. From the project root, run:
 
-## 🚀 Setup
+   ```bash
+   docker compose up --build
+   ```
 
-### 1. Get a Gemini API Key
-Get your API key from [Google AI Studio](https://aistudio.google.com/apikey).
+3. Open [http://localhost:5000](http://localhost:5000).
 
-### 2. Configure Environment
-```bash
-cp backend/.env.example backend/.env
-# Edit backend/.env and add your GEMINI_API_KEY
+Compose builds and starts the complete app and preserves ledger data in its named volume. Stop it with `docker compose down`.
+
+## Run locally without Docker
+
+```powershell
+python -m venv backend/.venv
+backend/.venv\Scripts\Activate.ps1
+pip install -r backend/requirements.txt
+Copy-Item backend/.env.example backend/.env
+# Add GEMINI_API_KEY to backend/.env, then:
+python backend/run.py
 ```
 
-### 3. Run with Docker Compose
-```bash
-docker compose up --build
-```
+Open [http://localhost:5000](http://localhost:5000). Browser microphone access requires `localhost` or HTTPS.
 
-### 4. Open in Browser
-Navigate to [http://localhost:5000](http://localhost:5000). Compose builds and starts the Flask API and frontend together, and keeps ledger data in a named Docker volume. Set `GEMINI_API_KEY` in the root `.env` or `backend/.env` for voice processing. Use `docker compose down` to stop the app.
+## Conversation API
 
-To run without Docker, install `backend/requirements.txt` in a Python environment and start with `pnpm start` or `python backend/run.py`.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/conversation` | Submit a text or audio turn with `session_id`; returns the reply, action, and pending draft |
+| `DELETE` | `/api/conversation/<session_id>` | Clear conversation history and its pending draft |
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/accounts` | List accounts |
+| `POST` | `/api/accounts` | Create an account |
+| `DELETE` | `/api/accounts/<account_id>` | Delete an account and its entries |
+| `GET` | `/api/ledger` | List confirmed entries |
 
-> ⚠️ Microphone access requires HTTPS or `localhost`. Use `localhost` for development.
+The backend also retains compatibility endpoints for direct audio extraction, confirmation, response interpretation, and browser TTS fallback.
 
-## 📋 JSON Schema
+## Project structure
 
-Each voice transaction is extracted into this structure:
-
-```json
-{
-  "customer_name": "Ramesh Sharma",
-  "amount": 450,
-  "items": [
-    { "name": "atta", "quantity": "2 kg" },
-    { "name": "tel (oil)", "quantity": "" }
-  ],
-  "due_date": "2026-12-05",
-  "reminder": true,
-  "reminder_method": "whatsapp",
-  "transaction_type": "credit",
-  "notes": "",
-  "detected_language": "mixed-hindi-english",
-  "original_transcript": "Ramesh Sharma ke khate mein 450 rupaye likh do, 2 kilo atta aur tel, aur Friday ka reminder laga do",
-  "confirmation_message": "Ramesh Sharma ka ₹450 udhaar add kiya — 2 kilo atta aur tel. Friday ko reminder lagega. Confirm karein?"
-}
-```
-
-## 🗂️ Project Structure
-
-```
+```text
 WisprBook/
-├── backend/            # Primary Flask + LangChain/Gemini backend and frontend server
-├── server.js           # Optional legacy Express backend
-├── package.json
-├── .env.example       # Environment template
-├── .env               # Your API key (not committed)
+├── backend/
+│   ├── app/routes/       # Flask API routes
+│   ├── app/services/     # Gemini, conversation memory, and JSON storage
+│   ├── requirements.txt
+│   └── run.py
 ├── public/
-│   ├── index.html     # Main UI
-│   ├── style.css      # Dark theme styles
-│   └── app.js         # Frontend voice + UI logic
-├── data/
-│   ├── ledger.json    # Confirmed ledger persistence
-│   └── activity.log   # Dated voice and confirmation events
-└── README.md
+│   ├── index.html        # Voice-first UI
+│   ├── style.css
+│   └── app.js            # Browser frontend logic
+├── Dockerfile
+├── docker-compose.yml
+└── data/                 # Persistent ledger, accounts, and activity files
 ```
 
-## 🌐 API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/process-voice` | Upload audio → returns structured JSON |
-| `POST` | `/api/confirm` | Confirm & save transaction to ledger |
-| `GET`  | `/api/ledger` | Get all confirmed transactions |
-| `POST` | `/api/generate-tts` | (Placeholder) Server-side TTS |
-
-## 🎤 Supported Languages
-
-- **Hindi** (हिंदी)
-- **English**
-- **Marathi** (मराठी)
-- **Code-switched** mixes (Hinglish, Marathlish, Hindi-Marathi, etc.)
-
-## 📝 License
-
-See [LICENSE](LICENSE) file.
+See [backend/README.md](backend/README.md) for backend setup and API details.
