@@ -36,7 +36,7 @@
             <!-- Idle State -->
             <div id="idle-state" class="voice-state active">
               <p class="instruction">
-                Tap the mic and speak naturally.<br>
+                Tap the mic and speak naturally. I will keep listening after each reply.<br>
                 <span class="example">"Ramesh Sharma ke khate mein 450 rupaye likh do —<br>
                 2 kilo atta aur tel — aur Friday ka reminder laga do."<br>
                 You can also say: “Create an account for Mithai wala.”</span>
@@ -79,7 +79,7 @@
                   <rect x="6" y="6" width="12" height="12" rx="2"/>
                 </svg>
               </button>
-              <p class="mic-hint">Tap to stop</p>
+              <p class="mic-hint">Tap to send, or pause after speaking</p>
             </div>
 
             <!-- Processing State -->
@@ -111,28 +111,22 @@
         <!-- Confirmation Card -->
         <div class="card confirmation-card">
           <div class="card-header">
-            <h2>✅ Confirm Entry</h2>
-            <button id="speak-confirm-btn" class="icon-btn" title="Listen to confirmation">
-              🔊
-            </button>
+            <h2>Conversation</h2>
           </div>
 
           <div class="confirmation-message" id="confirmation-message">
             <!-- Filled by JS -->
           </div>
           <div id="voice-confirmation-status" class="voice-confirmation-status">
-            Voice confirmation starts after the message is spoken.
+            Your reply will be spoken, then listening will resume automatically.
           </div>
 
           <div class="confirmation-actions">
             <button id="confirm-btn" class="btn btn-confirm">
-              <span>हाँ, Confirm करो</span>
+              <span>Confirm</span>
             </button>
             <button id="reject-btn" class="btn btn-reject">
-              <span>नहीं, Cancel</span>
-            </button>
-            <button id="retry-btn" class="btn btn-retry">
-              <span>🎙️ Retry</span>
+              <span>Cancel</span>
             </button>
           </div>
         </div>
@@ -140,7 +134,7 @@
         <!-- Extracted Data Card -->
         <div class="card data-card">
           <div class="card-header">
-            <h2>📋 Extracted Record</h2>
+            <h2>Current Entry</h2>
             <span class="badge" id="language-detected">—</span>
           </div>
 

@@ -226,6 +226,16 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
         return _finish(session_id, message, "accounts_listed", accounts=accounts,
                        user_message=user_message)
 
+    if turn.get("is_gibberish") or not turn.get("is_ledger_related"):
+        memory_store.clear_draft(session_id)
+        if "hindi" in language:
+            reply = "Main ise ledger ki baat nahi samajh paya. Koi entry save nahi hui; yeh conversation band kar raha hoon."
+        elif "marathi" in language:
+            reply = "Mala he ledger vishayache bolne samajale nahi. Entry save keli nahi; hi conversation band karat aahe."
+        else:
+            reply = "I couldn't understand that as a ledger request. Nothing was saved; I am ending this conversation."
+        return _finish(session_id, reply, "unrelated", user_message=user_message)
+
     if action == "accept":
         if not draft:
             return _finish(session_id, turn.get("reply") or "There is no pending entry to confirm.",
@@ -276,7 +286,7 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
             draft = _stamp_record(turn)
         memory_store.set_draft(session_id, draft)
         if not draft.get("customer_name") or not draft.get("amount"):
-            reply = _missing_details_reply(draft, language)
+            reply = turn.get("reply") or _missing_details_reply(draft, language)
             return _finish(session_id, reply, "clarification_needed", transaction=draft,
                            user_message=user_message)
         account = find_account(accounts, str(draft.get("customer_name") or ""))
@@ -296,10 +306,6 @@ def handle_turn(session_id: str, user_message: str) -> Dict[str, Any]:
         reply = turn.get("reply") or "Your entry is still pending. Say what to change, confirm it, or cancel it."
         return _finish(session_id, reply, "awaiting_confirmation", transaction=draft,
                        user_message=user_message)
-
-    if turn.get("is_gibberish") or not turn.get("is_ledger_related"):
-        reply = turn.get("reply") or "I couldn't understand that. Tell me a ledger entry, account, or balance question."
-        return _finish(session_id, reply, "unrelated", user_message=user_message)
 
     return _finish(session_id, turn.get("reply") or "I can help with ledger entries, accounts, and balances.",
                    "help", user_message=user_message)

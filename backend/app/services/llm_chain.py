@@ -269,6 +269,7 @@ Known accounts and current balances: {account_context or 'none'}
 Recent ledger context: {ledger_context or 'none'}
 
 For transaction or edit actions, return the complete best-known transaction fields, preserving fields from the pending transaction unless corrected. Do not invent a customer or amount. Set request_type consistently. For account actions and balance queries, put the target in account_name. Set is_ledger_related true for supported ledger actions, false for unrelated input; set is_gibberish for unintelligible speech. Populate reply and confirmation_message with a TTS-friendly response in the user's language. For accept/cancel, keep reply concise.
+Known accounts are the source of truth. When the speaker clearly refers to one by pronunciation, transliteration, or a familiar nickname, return that account's exact saved name in customer_name/account_name. If multiple accounts could match, do not guess: leave the transaction customer_name empty and ask a short spoken clarification naming the candidates. Never silently substitute a merely similar name.
 When editing a pending transaction, include changed_fields with only the fields the user explicitly changed, including fields to clear (for example reminder=false or due_date=null). Preserve all other fields.
 Date rules: convert relative due dates to ISO dates using today above; named weekdays refer to the next future occurrence unless the user clearly means today. Never return a past reminder date."""
 

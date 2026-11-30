@@ -14,7 +14,7 @@ This file records the known project changes and current implementation state. Ne
 - `.gitignore`: excludes the generated `data/` directory.
 - `README.md`: now documents Flask as primary, Python setup, and Node as optional.
 - `server.js`: adds persistent ledger and account storage, activity logging with India-local dates, future reminder normalization, account APIs and voice account actions, account checks before transaction confirmation, and an API for interpreting spoken accept/cancel/edit responses.
-- `public/app.js`: adds account state and UI handling, localized responses for invalid voice input and account actions, voice-based confirmation/cancellation/editing, and refreshes the ledger and accounts after changes.
+- `public/app.js`: uses the session-based conversation endpoint for voice, edits, confirmation, and cancellation; it retains account/ledger rendering and refreshes after changes.
 - `public/index.html` and `public/style.css`: add account navigation/listing, account transaction views, and related layout and styling.
 - `backend/`: Python Flask/LangChain/Gemini implementation, API routes, conversation state, JSON persistence, requirements, and offline verification script.
 
@@ -57,3 +57,10 @@ This file records the known project changes and current implementation state. Ne
 
 - Reused the existing Dockerfile and Compose configuration without changes after the Docker engine became available.
 - Verification: `docker compose up --build -d` built and started successfully; `docker compose ps` reported the service healthy; frontend and `/app.js` returned HTTP 200 and `/api/health` returned `ok`. The service was left running on port 5000.
+
+### 2026-11-30 — Connect the frontend to stateful conversations
+
+- Replaced the frontend's one-shot voice/confirmation flow with session-keyed multipart audio and text turns through `/api/conversation`. The UI now speaks each response, automatically resumes microphone capture with pause-based turn detection, retains corrections and confirmations in the backend draft, and clears terminal sessions after save, cancel, or unintelligible input.
+- Removed the deprecated browser confirmation recognizer, one-shot `/api/process-voice`, `/api/confirm`, and `/api/interpret-response` frontend code paths, plus their obsolete retry and replay controls. Kept the API routes for existing compatibility. Added the project rule in `AGENTS.md` to remove dead code when deprecating behavior.
+- Improved the conversation prompt to use canonical names from the known-account list when a spoken reference is clear, and to ask when it is ambiguous. Pending-draft gibberish/unrelated turns now clear the draft and end the loop without saving.
+- Verification: static search found no references in `public/` to the removed frontend endpoints, recognition handlers, or controls. `docker compose up --build -d` rebuilt and restarted the application successfully. No test suite was run.
