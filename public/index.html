@@ -38,7 +38,8 @@
               <p class="instruction">
                 Tap the mic and speak naturally.<br>
                 <span class="example">"Ramesh Sharma ke khate mein 450 rupaye likh do —<br>
-                2 kilo atta aur tel — aur Friday ka reminder laga do."</span>
+                2 kilo atta aur tel — aur Friday ka reminder laga do."<br>
+                You can also say: “Create an account for Mithai wala.”</span>
               </p>
               <button id="record-btn" class="mic-btn" aria-label="Start recording">
                 <svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -91,6 +92,20 @@
         </div>
       </section>
 
+      <section class="accounts-section card">
+        <div class="card-header">
+          <div><h2>Accounts</h2><span class="tagline">Your customer folders</span></div>
+          <button id="add-account-btn" class="account-action">+ New</button>
+        </div>
+        <div class="account-browser">
+          <nav id="account-list" class="account-list" aria-label="Accounts"></nav>
+          <section class="account-detail">
+            <div class="account-detail-header"><h3 id="selected-account-name">Choose an account</h3><button id="delete-account-btn" class="account-action danger hidden">Delete</button></div>
+            <div id="account-entries" class="account-entries"><p class="empty-ledger">Select an account to view its entries.</p></div>
+          </section>
+        </div>
+      </section>
+
       <!-- Result Section (hidden until result) -->
       <section id="result-section" class="result-section hidden">
         <!-- Confirmation Card -->
@@ -104,6 +119,9 @@
 
           <div class="confirmation-message" id="confirmation-message">
             <!-- Filled by JS -->
+          </div>
+          <div id="voice-confirmation-status" class="voice-confirmation-status">
+            Voice confirmation starts after the message is spoken.
           </div>
 
           <div class="confirmation-actions">
@@ -141,7 +159,7 @@
         </details>
       </section>
 
-      <!-- Ledger Section -->
+      <!-- Legacy ledger container retained for existing frontend compatibility -->
       <section class="ledger-section">
         <div class="card ledger-card">
           <div class="card-header">

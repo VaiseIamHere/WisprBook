@@ -1,6 +1,7 @@
 node_modules/
 .env
 uploads/
+data/
 *.wav
 *.mp3
 *.webm

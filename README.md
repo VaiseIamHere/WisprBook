@@ -20,6 +20,8 @@ A prototype voice-first assistant for Indian small business owners (kirana shops
 | AI Engine | Gemini 3.8 Flash (audio understanding + structured output) |
 | Voice Input | Browser MediaRecorder (WebM/Opus) |
 | Voice Output | Browser Web Speech API (TTS) |
+| Confirmation | Browser Speech Recognition with button fallback |
+| Persistence | JSON ledger and dated activity log |
 
 ## 🚀 Setup
 
@@ -78,6 +80,9 @@ WisprBook/
 │   ├── index.html     # Main UI
 │   ├── style.css      # Dark theme styles
 │   └── app.js         # Frontend voice + UI logic
+├── data/
+│   ├── ledger.json    # Confirmed ledger persistence
+│   └── activity.log   # Dated voice and confirmation events
 └── README.md
 ```
 
