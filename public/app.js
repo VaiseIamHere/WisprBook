@@ -1,6 +1,8 @@
 // WisprBook - Frontend Application Logic
 
-const API_BASE = '';  // Same origin
+// Flask is the primary API server. This also keeps the UI connected to Flask
+// when it is opened from the optional legacy Node frontend server.
+const API_BASE = window.WISPRBOOK_API_BASE || `${window.location.protocol === 'https:' ? 'https:' : 'http:'}//${window.location.hostname || 'localhost'}:5000`;
 
 // ─── State ──────────────────────────────────────────────────────────────────
 let mediaRecorder = null;

@@ -1,6 +1,6 @@
 # WisprBook Flask Backend
 
-This backend is an independent Python implementation of the existing Node API. It runs on port `5000` and uses Flask, LangChain, and Gemini; the Node server on port `3000` and its frontend remain unchanged.
+This is WisprBook's primary backend. It runs on port `5000`, serves the frontend from the project-level `public/` directory, and uses Flask, LangChain, and Gemini. `server.js` remains available as an optional legacy backend.
 
 ## Setup and run
 
@@ -15,7 +15,7 @@ Copy-Item .env.example .env
 python run.py
 ```
 
-The server defaults to `http://localhost:5000`. `PORT`, `FLASK_DEBUG`, and comma-separated `CORS_ORIGINS` can be set in `.env`.
+The application defaults to `http://localhost:5000` (frontend and API). `PORT`, `FLASK_DEBUG`, and comma-separated `CORS_ORIGINS` can be set in `.env`. Frontend API calls target port 5000 by default; set `window.WISPRBOOK_API_BASE` before `app.js` to override it for another deployment.
 
 ## API
 

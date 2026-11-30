@@ -46,6 +46,5 @@ class SessionMemoryStore:
     def clear_draft(self, session_id: str) -> None:
         self._drafts.pop(session_id, None)
 
-
 # Global singleton
 memory_store = SessionMemoryStore()

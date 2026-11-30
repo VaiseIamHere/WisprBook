@@ -16,8 +16,9 @@ A prototype voice-first assistant for Indian small business owners (kirana shops
 | Layer | Technology |
 |-------|-----------|
 | Frontend | Vanilla HTML/CSS/JS, MediaRecorder API |
-| Backend | Node.js + Express |
-| AI Engine | Gemini 3.8 Flash (audio understanding + structured output) |
+| Backend | Python + Flask (primary), LangChain/LangGraph + Gemini |
+| Legacy backend | Node.js + Express (`pnpm run start:node`) |
+| AI Engine | Gemini (audio understanding + structured output) |
 | Voice Input | Browser MediaRecorder (WebM/Opus) |
 | Voice Output | Browser Web Speech API (TTS) |
 | Confirmation | Browser Speech Recognition with button fallback |
@@ -30,18 +31,19 @@ Get your API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
 ### 2. Configure Environment
 ```bash
-cp .env.example .env
-# Edit .env and add your GEMINI_API_KEY
+cp backend/.env.example backend/.env
+# Edit backend/.env and add your GEMINI_API_KEY
 ```
 
-### 3. Install & Run
+### 3. Run with Docker Compose
 ```bash
-pnpm install
-pnpm start
+docker compose up --build
 ```
 
 ### 4. Open in Browser
-Navigate to [http://localhost:3000](http://localhost:3000)
+Navigate to [http://localhost:5000](http://localhost:5000). Compose builds and starts the Flask API and frontend together, and keeps ledger data in a named Docker volume. Set `GEMINI_API_KEY` in the root `.env` or `backend/.env` for voice processing. Use `docker compose down` to stop the app.
+
+To run without Docker, install `backend/requirements.txt` in a Python environment and start with `pnpm start` or `python backend/run.py`.
 
 > ⚠️ Microphone access requires HTTPS or `localhost`. Use `localhost` for development.
 
@@ -72,7 +74,8 @@ Each voice transaction is extracted into this structure:
 
 ```
 WisprBook/
-├── server.js          # Express backend + Gemini API integration
+├── backend/            # Primary Flask + LangChain/Gemini backend and frontend server
+├── server.js           # Optional legacy Express backend
 ├── package.json
 ├── .env.example       # Environment template
 ├── .env               # Your API key (not committed)

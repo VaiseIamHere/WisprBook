@@ -1,0 +1,28 @@
+services:
+  wisprbook:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: wisprbook:local
+    ports:
+      - "5000:5000"
+    env_file:
+      - path: .env
+        required: false
+      - path: backend/.env
+        required: false
+    environment:
+      PORT: "5000"
+      FLASK_DEBUG: "0"
+    volumes:
+      - wisprbook-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  wisprbook-data:

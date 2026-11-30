@@ -81,6 +81,7 @@ def _health():
 check("/api/health returns 200", _health)
 
 EXPECTED_ROUTES = [
+    "/",
     "/api/health",
     "/api/process-voice",
     "/api/confirm",
@@ -99,6 +100,19 @@ def _routes_registered():
 
 
 check("All expected routes registered", _routes_registered)
+
+
+def _frontend_assets():
+    page = client.get("/")
+    script = client.get("/app.js")
+    styles = client.get("/style.css")
+    assert page.status_code == script.status_code == styles.status_code == 200
+    assert b"record-btn" in page.data
+    assert b"WISPRBOOK_API_BASE" in script.data
+    assert b"--" in styles.data
+
+
+check("Flask serves the UI and its frontend assets", _frontend_assets)
 
 # ── 3. Storage round-trip ────────────────────────────────────────────────────
 print("\n3. Storage round-trip")

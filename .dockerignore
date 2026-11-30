@@ -1,0 +1,12 @@
+.git
+.vscode
+node_modules
+**/.venv
+**/venv
+**/__pycache__
+**/*.py[cod]
+data
+uploads
+.env
+backend/.env
+backend/test-data
