@@ -52,6 +52,17 @@ body {
   text-align: center;
 }
 
+.header-content {
+  position: relative;
+  padding-top: 38px;
+}
+
+.reset-app-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
 .logo {
   display: flex;
   align-items: center;

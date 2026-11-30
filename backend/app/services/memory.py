@@ -38,6 +38,12 @@ class SessionMemoryStore:
         self._drafts.pop(session_id, None)
         self._pending_actions.pop(session_id, None)
 
+    def clear_all(self) -> None:
+        """Remove all in-process conversation histories and pending actions."""
+        self._sessions.clear()
+        self._drafts.clear()
+        self._pending_actions.clear()
+
     # ── Draft pending record ─────────────────────────────────────────────────
 
     def get_draft(self, session_id: str) -> dict | None:

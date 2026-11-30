@@ -12,6 +12,7 @@ let conversationActive = false;
 let discardNextAudio = false;
 let speechTurn = 0;
 let pendingAccountConfirmation = false;
+let conversationEpoch = 0;
 const TERMINAL_CONVERSATION_ACTIONS = new Set([
   'saved', 'account_created', 'account_deleted', 'cancelled', 'unrelated',
 ]);
@@ -33,6 +34,7 @@ const ledgerCount = document.getElementById('ledger-count');
 const errorToast = document.getElementById('error-toast');
 const errorText = document.getElementById('error-text');
 const voiceConfirmationStatus = document.getElementById('voice-confirmation-status');
+const resetAppBtn = document.getElementById('reset-app-btn');
 
 recordBtn.addEventListener('click', () => startRecording({ automatic: false }));
 stopBtn.addEventListener('click', stopRecording);
@@ -42,6 +44,48 @@ confirmBtn.addEventListener('click', () => sendTextTurn(
 rejectBtn.addEventListener('click', () => sendTextTurn(
   pendingAccountConfirmation ? 'No, cancel the pending account.' : 'No, cancel the pending entry.',
 ));
+resetAppBtn.addEventListener('click', resetApplication);
+
+async function resetApplication() {
+  const confirmed = window.confirm('This will permanently delete all accounts, ledger entries, activity history, and active conversations. Continue?');
+  if (!confirmed) return;
+
+  resetAppBtn.disabled = true;
+  conversationEpoch++;
+  conversationActive = false;
+  speechTurn++;
+  discardNextAudio = true;
+  if (mediaRecorder?.state === 'recording') mediaRecorder.stop();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  setState('idle');
+  voiceConfirmationStatus.textContent = 'Resetting saved data and conversations…';
+
+  try {
+    const response = await fetch(`${API_BASE}/api/reset`, { method: 'POST' });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
+
+    conversationSessionId = null;
+    currentRecord = null;
+    pendingAccountConfirmation = false;
+    ledgerEntries = [];
+    accounts = [];
+    selectedAccountId = null;
+    confirmBtn.querySelector('span').textContent = 'Confirm';
+    rejectBtn.querySelector('span').textContent = 'Cancel';
+    resultSection.classList.add('hidden');
+    renderLedger();
+    renderAccounts();
+    voiceConfirmationStatus.textContent = 'All data and conversations have been reset.';
+    setState('idle');
+  } catch (error) {
+    showError(error.message || 'Could not reset the application.');
+    voiceConfirmationStatus.textContent = 'Reset failed. Your saved data is unchanged.';
+  } finally {
+    resetAppBtn.disabled = false;
+    discardNextAudio = false;
+  }
+}
 
 async function startRecording({ automatic = false } = {}) {
   if (mediaRecorder?.state === 'recording') return;
@@ -178,10 +222,12 @@ async function sendTextTurn(message) {
 }
 
 async function postConversation(body, headers) {
+  const requestEpoch = conversationEpoch;
   const response = await fetch(`${API_BASE}/api/conversation`, {
     method: 'POST', body, headers,
   });
   const result = await response.json();
+  if (requestEpoch !== conversationEpoch) return;
   if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
   await handleConversationResult(result);
 }

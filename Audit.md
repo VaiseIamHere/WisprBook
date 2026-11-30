@@ -104,3 +104,14 @@ This file records the known project changes and current implementation state. Ne
 - Removed the unused legacy conversational text chain, separate conversation transcription helper, and checkpoint-clearing call; updated the offline verification script to match the new flow.
 - Changed the processing state label to “Working on Your Request” and its sublabel to “Understanding your voice and details”; corrected the request-scoped graph description. Updated `Architecture.md`, the backend README, and the root README with the optimized flow and session-state design.
 - Verification: reviewed route arguments, recent-history input, and API response transcript handling statically. No tests or runtime checks were run.
+
+### 2026-11-30 â€” Add full application reset control
+
+- Added a top-right Reset data button with a browser confirmation prompt. On confirmation it stops listening, resets the visible UI, and asks Flask to clear all account and ledger records, activity history, and in-process conversation sessions/pending actions.
+- Added `POST /api/reset`, a `clear_all()` memory-store operation, and storage reset logic. Updated `Architecture.md` and the backend API guide to document the global reset endpoint and its effects.
+- Verification: reviewed reset route, storage targets, session clearing, and UI state handling statically. No tests or runtime checks were run.
+
+### 2026-11-30 â€” Match reset button styling
+
+- Applied the existing account action button style to the top-right Reset data control so it shares the app's font, border, shadow, and hover treatment.
+- Verification: reviewed the button class and existing shared CSS rules. No tests or browser checks were run.

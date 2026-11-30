@@ -128,6 +128,17 @@ def save_accounts(accounts: List[Dict[str, Any]]) -> None:
     ACCOUNTS_FILE.write_text(json.dumps(accounts, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def reset_saved_data() -> None:
+    """Clear all persisted ledger, account, and activity-log data."""
+    save_ledger([])
+    save_accounts([])
+    try:
+        ACTIVITY_LOG_FILE.unlink(missing_ok=True)
+    except OSError:
+        # Empty the log if the filesystem does not allow deleting the file.
+        ACTIVITY_LOG_FILE.write_text("", encoding="utf-8")
+
+
 def find_account(accounts: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
     name_lower = name.strip().lower()
     return next((a for a in accounts if a["name"].lower() == name_lower), None)

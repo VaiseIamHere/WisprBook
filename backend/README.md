@@ -25,6 +25,7 @@ The application defaults to `http://localhost:5000` (frontend and API). `PORT`, 
 | `POST` | `/api/process-voice` | Upload a browser `MediaRecorder` audio file and extract a structured draft or account action |
 | `POST` | `/api/conversation` | Stateful text JSON (`message`, `session_id`) or multipart audio (`audio`, `session_id`) conversation |
 | `DELETE` | `/api/conversation/<session_id>` | Clear a session and its pending draft |
+| `POST` | `/api/reset` | Clear all saved ledger data and active in-process conversations |
 | `POST` | `/api/interpret-response` | Interpret accept, cancel, or edit for an existing draft |
 | `POST` | `/api/confirm` | Validate the account and save a confirmed transaction |
 | `GET` | `/api/ledger` | Read confirmed transactions |

@@ -62,6 +62,7 @@ The browser's primary conversational flow uses:
 |---|---|---|
 | `POST` | `/api/conversation` | Submit a text or audio turn and continue a session |
 | `DELETE` | `/api/conversation/<session_id>` | Clear session history and its pending draft |
+| `POST` | `/api/reset` | Clear all accounts, ledger entries, activity history, and in-process conversation sessions |
 | `GET` | `/api/health` | Health check |
 | `GET` / `POST` | `/api/accounts` | List or create accounts |
 | `DELETE` | `/api/accounts/<account_id>` | Delete an account and its ledger entries |
@@ -75,6 +76,7 @@ The Flask app also registers compatibility endpoints for direct audio processing
 - Account records use IDs and names. Ledger entries refer to accounts by ID; older entries without an account ID can be associated by customer name. Account balance context is derived from ledger entries.
 - Reminder requests are normalized to a future date in `Asia/Kolkata`, and a `reminder_at` timestamp is stored. The current architecture records reminder timing; it has no separate reminder delivery worker.
 - Conversation message history, pending ledger drafts, and pending account-creation actions are held in the process-local `memory_store`. The LangGraph graph is request-scoped and receives a recent-history window from this store. Session state is cleared on restart and is not shared across multiple Flask workers or replicas.
+- `POST /api/reset`, called by the header's Reset data button after browser confirmation, empties account and ledger files, removes the activity log, and clears all in-process sessions and pending actions.
 - Gemini-backed routes check `GEMINI_API_KEY` before making model calls. When it is missing or still set to the example placeholder, they return a user-visible warning; health, account, ledger, and direct transaction-confirmation routes do not require the key.
 
 ## Running and deployment
